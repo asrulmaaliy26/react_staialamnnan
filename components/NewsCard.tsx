@@ -9,6 +9,24 @@ interface NewsCardProps {
     levelConfig: LevelConfigData;
 }
 
+const formatNewsCardDate = (dateStr?: string) => {
+    if (!dateStr) return '-';
+    try {
+        const parts = dateStr.split('-');
+        if (parts.length === 3) {
+            const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+            return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+        const d = new Date(dateStr);
+        if (!isNaN(d.getTime())) {
+            return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+        return dateStr;
+    } catch {
+        return dateStr;
+    }
+};
+
 const NewsCard: React.FC<NewsCardProps> = memo(({ news, levelConfig }) => {
     // Determine theme based on news level
     const newsTheme =
@@ -34,7 +52,7 @@ const NewsCard: React.FC<NewsCardProps> = memo(({ news, levelConfig }) => {
                     <div className="flex items-center gap-4 mb-6">
                         <span className="bg-slate-50 text-slate-400 border border-slate-100 px-4 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest">{news.category}</span>
                         <span className="text-slate-400 text-[10px] font-bold flex items-center uppercase tracking-widest gap-2">
-                            <Calendar className="w-4 h-4 text-islamic-gold-500" /> {news.date}
+                            <Calendar className="w-4 h-4 text-islamic-gold-500" /> {formatNewsCardDate(news.date)}
                         </span>
                     </div>
                     <Link to={`/berita/${news.id}`}>

@@ -1,10 +1,108 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Newspaper, Plus, Search, Edit3, Trash2, ArrowLeft, ExternalLink, RotateCcw } from 'lucide-react';
-import { fetchNews, fetchNewsCategories, deleteNews } from '../../services/api';
+import { Newspaper, Plus, Search, Edit3, Trash2, ArrowLeft, ExternalLink, RotateCcw, Clock, Calendar, X, Check, Loader2 } from 'lucide-react';
+import { fetchNews, fetchNewsCategories, deleteNews, updateNewsPublishTime } from '../../services/api';
 import { NewsItem } from '../../types';
 import Pagination from '../../components/Pagination';
 import { useToast } from '../../components/ToastProvider';
+
+// Helper to convert date / created_at to YYYY-MM-DDTHH:mm
+const toDateTimeLocalString = (dateStr?: string, createdAtStr?: string): string => {
+  try {
+    const now = new Date();
+    let year = now.getFullYear();
+    let month = now.getMonth();
+    let day = now.getDate();
+    let hours = now.getHours();
+    let minutes = now.getMinutes();
+
+    if (createdAtStr) {
+      const c = new Date(createdAtStr);
+      if (!isNaN(c.getTime())) {
+        year = c.getFullYear();
+        month = c.getMonth();
+        day = c.getDate();
+        hours = c.getHours();
+        minutes = c.getMinutes();
+      }
+    } else if (dateStr) {
+      const parts = dateStr.split('-');
+      if (parts.length === 3) {
+        year = parseInt(parts[0], 10);
+        month = parseInt(parts[1], 10) - 1;
+        day = parseInt(parts[2], 10);
+      } else {
+        const d = new Date(dateStr);
+        if (!isNaN(d.getTime())) {
+          year = d.getFullYear();
+          month = d.getMonth();
+          day = d.getDate();
+        }
+      }
+    }
+
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    return `${year}-${pad(month + 1)}-${pad(day)}T${pad(hours)}:${pad(minutes)}`;
+  } catch {
+    return new Date().toISOString().slice(0, 16);
+  }
+};
+
+const formatTableDateTime = (dateStr?: string, createdAtStr?: string) => {
+   if (!dateStr && !createdAtStr) return '-';
+   try {
+      let d: Date | null = null;
+      if (createdAtStr) {
+         const parsed = new Date(createdAtStr);
+         if (!isNaN(parsed.getTime())) d = parsed;
+      }
+      if (!d && dateStr) {
+         const parts = dateStr.split('-');
+         if (parts.length === 3) {
+            d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+         } else {
+            const parsed = new Date(dateStr);
+            if (!isNaN(parsed.getTime())) d = parsed;
+         }
+      }
+      if (!d) return dateStr || '-';
+      const dateText = d.toLocaleDateString('id-ID', {
+         day: 'numeric',
+         month: 'short',
+         year: 'numeric'
+      });
+      const timeText = d.toLocaleTimeString('id-ID', {
+         hour: '2-digit',
+         minute: '2-digit',
+         hour12: false
+      }).replace(/\./g, ':') + ' WIB';
+      return `${dateText}, ${timeText}`;
+   } catch {
+      return dateStr || '-';
+   }
+};
+
+const formatPreviewDateTime = (dateTimeLocal: string): string => {
+  if (!dateTimeLocal) return '-';
+  try {
+    const d = new Date(dateTimeLocal);
+    if (isNaN(d.getTime())) return dateTimeLocal;
+    const dateText = d.toLocaleDateString('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+    const timeText = d.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).replace(/\./g, ':') + ' WIB';
+    return `${dateText} • ${timeText}`;
+  } catch {
+    return dateTimeLocal;
+  }
+};
 
 const ManageNews: React.FC = () => {
    const [news, setNews] = useState<NewsItem[]>([]);
@@ -15,6 +113,37 @@ const ManageNews: React.FC = () => {
    const [activeCategory, setActiveCategory] = useState('Semua');
    const [searchTerm, setSearchTerm] = useState('');
    const toast = useToast();
+   const [editingPublishTimeNews, setEditingPublishTimeNews] = useState<NewsItem | null>(null);
+   const [modalPublishTime, setModalPublishTime] = useState<string>('');
+   const [isUpdatingPublishTime, setIsUpdatingPublishTime] = useState(false);
+
+   const handleOpenPublishModal = (item: NewsItem) => {
+      setEditingPublishTimeNews(item);
+      setModalPublishTime(toDateTimeLocalString(item.date, item.created_at));
+   };
+
+   const handleSavePublishTime = async () => {
+      if (!editingPublishTimeNews || !modalPublishTime) return;
+      setIsUpdatingPublishTime(true);
+      try {
+         await updateNewsPublishTime(editingPublishTimeNews.id, modalPublishTime);
+         toast.success('Waktu publish berhasil diperbarui!');
+         const [newDate, newTime] = modalPublishTime.split('T');
+         const newCreatedAt = `${newDate} ${newTime || '00:00'}:00`;
+         const updatedList = news.map(n => n.id === editingPublishTimeNews.id ? {
+            ...n,
+            date: newDate,
+            created_at: newCreatedAt
+         } : n);
+         setNews(updatedList);
+         sessionStorage.setItem(CACHE_KEY_NEWS, JSON.stringify(updatedList));
+         setEditingPublishTimeNews(null);
+      } catch (err: any) {
+         toast.error(err.message || 'Gagal mengubah waktu publish');
+      } finally {
+         setIsUpdatingPublishTime(false);
+      }
+   };
 
    const CACHE_KEY_NEWS = 'admin_news_data';
    const CACHE_KEY_CATS = 'admin_news_cats';
@@ -185,7 +314,10 @@ const ManageNews: React.FC = () => {
                                     <img src={item.main_image} className="w-16 h-12 rounded-lg object-cover flex-shrink-0" alt="" />
                                     <div>
                                        <p className="font-bold text-slate-800 line-clamp-1 group-hover:text-islamic-green-600 transition-colors">{item.title}</p>
-                                       <p className="text-[10px] text-slate-400 font-bold uppercase mt-1">{item.date}</p>
+                                       <p className="text-[11px] text-slate-400 font-medium mt-1 flex items-center gap-1.5">
+                                          <Clock className="w-3 h-3 text-islamic-gold-500 flex-shrink-0" />
+                                          <span>{formatTableDateTime(item.date, item.created_at)}</span>
+                                       </p>
                                     </div>
                                  </div>
                               </td>
@@ -239,6 +371,7 @@ const ManageNews: React.FC = () => {
                </div>
             </div>
          </div>
+
       </div>
    );
 };

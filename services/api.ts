@@ -208,6 +208,9 @@ export interface CreateNewsPayload {
     excerpt: string;
     content: string;
     date: string;
+    created_at?: string;
+    publish_time?: string;
+    time?: string;
     category: string;
     jenjang: string;
     level?: string;
@@ -233,6 +236,9 @@ export const createNews = async (payload: CreateNewsPayload): Promise<CreateNews
     if (payload.level) formData.append('level', payload.level);
     if (payload.fakultas) formData.append('fakultas', payload.fakultas);
     if (payload.jurusan) formData.append('jurusan', payload.jurusan);
+    if (payload.created_at) formData.append('created_at', payload.created_at);
+    if (payload.publish_time) formData.append('publish_time', payload.publish_time);
+    if (payload.time) formData.append('time', payload.time);
     if (payload.main_image) formData.append('main_image', payload.main_image);
     if (payload.gallery?.length) {
         payload.gallery.forEach(file => formData.append('gallery[]', file));
@@ -262,6 +268,9 @@ export const updateNews = async (payload: UpdateNewsPayload): Promise<CreateNews
     if (payload.level) formData.append('level', payload.level);
     if (payload.fakultas) formData.append('fakultas', payload.fakultas);
     if (payload.jurusan) formData.append('jurusan', payload.jurusan);
+    if (payload.created_at) formData.append('created_at', payload.created_at);
+    if (payload.publish_time) formData.append('publish_time', payload.publish_time);
+    if (payload.time) formData.append('time', payload.time);
     if (payload.main_image) formData.append('main_image', payload.main_image);
     if (payload.gallery?.length) {
         payload.gallery.forEach(file => formData.append('gallery[]', file));
@@ -275,6 +284,21 @@ export const updateNews = async (payload: UpdateNewsPayload): Promise<CreateNews
     });
 
     return handleSimpleResponse(response, 'Gagal mengupdate berita');
+};
+
+export const updateNewsPublishTime = async (id: string | number, publishTime: string): Promise<CreateNewsResponse> => {
+    const formData = new FormData();
+    formData.append('publish_time', publishTime);
+    formData.append('created_at', publishTime);
+    formData.append('_method', 'PUT');
+
+    const response = await fetch(`${API_BASE_URL}/api/news/${id}/publish-time`, {
+        method: 'POST',
+        body: formData,
+        headers: { 'Accept': 'application/json' }
+    });
+
+    return handleSimpleResponse(response, 'Gagal memperbarui waktu publish berita');
 };
 
 export const deleteNews = async (id: string | number): Promise<DeleteResponse> => {
@@ -333,6 +357,9 @@ export interface CreateProjectPayload {
     description: string;
     author: string;
     date: string;
+    created_at?: string;
+    publish_time?: string;
+    time?: string;
     jenjang: string;
     fakultas?: string;
     jurusan?: string;
@@ -463,6 +490,9 @@ export interface CreateJournalPayload {
     mentor: string;
     score: number;
     date: string;
+    created_at?: string;
+    publish_time?: string;
+    time?: string;
     jenjang: string;
     fakultas?: string;
     jurusan?: string;

@@ -16,7 +16,7 @@ import {
   Plus,
   Trash2,
   Layers
-, Eye, X, ExternalLink } from 'lucide-react';
+, Eye, X, ExternalLink, Calendar, Clock } from 'lucide-react';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import { generateNewsArticle } from '../../services/gemini';
@@ -48,6 +48,70 @@ const extractCleanExcerpt = (contentHtml?: string) => {
   return plainText.substring(0, 160).trim() + (plainText.length > 160 ? '...' : '');
 };
 
+// Helper to convert date / created_at to YYYY-MM-DDTHH:mm for datetime-local input
+const toDateTimeLocalString = (dateStr?: string, createdAtStr?: string): string => {
+  try {
+    const now = new Date();
+    let year = now.getFullYear();
+    let month = now.getMonth();
+    let day = now.getDate();
+    let hours = now.getHours();
+    let minutes = now.getMinutes();
+
+    if (createdAtStr) {
+      const c = new Date(createdAtStr);
+      if (!isNaN(c.getTime())) {
+        year = c.getFullYear();
+        month = c.getMonth();
+        day = c.getDate();
+        hours = c.getHours();
+        minutes = c.getMinutes();
+      }
+    } else if (dateStr) {
+      const parts = dateStr.split('-');
+      if (parts.length === 3) {
+        year = parseInt(parts[0], 10);
+        month = parseInt(parts[1], 10) - 1;
+        day = parseInt(parts[2], 10);
+      } else {
+        const d = new Date(dateStr);
+        if (!isNaN(d.getTime())) {
+          year = d.getFullYear();
+          month = d.getMonth();
+          day = d.getDate();
+        }
+      }
+    }
+
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    return `${year}-${pad(month + 1)}-${pad(day)}T${pad(hours)}:${pad(minutes)}`;
+  } catch {
+    return new Date().toISOString().slice(0, 16);
+  }
+};
+
+const formatPreviewDateTime = (dateTimeLocal: string): string => {
+  if (!dateTimeLocal) return '-';
+  try {
+    const d = new Date(dateTimeLocal);
+    if (isNaN(d.getTime())) return dateTimeLocal;
+    const dateText = d.toLocaleDateString('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+    const timeText = d.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).replace(/\./g, ':') + ' WIB';
+    return `${dateText} • ${timeText}`;
+  } catch {
+    return dateTimeLocal;
+  }
+};
+
 const CreateNews: React.FC = () => {
   const navigate = useNavigate();
   const { activeLevel } = useContext(LevelContext);
@@ -68,6 +132,7 @@ const CreateNews: React.FC = () => {
   const [lingkupKampus, setLingkupKampus] = useState<'Umum' | 'Spesifik'>('Umum');
   const [fakultas, setFakultas] = useState<string>('');
   const [jurusan, setJurusan] = useState<string>('');
+  const [publishedAt, setPublishedAt] = useState<string>(() => toDateTimeLocalString());
   const [content, setContent] = useState('');
 
   const FAKULTAS_OPTIONS: Record<string, string[]> = {
@@ -218,11 +283,21 @@ const CreateNews: React.FC = () => {
         }
       }
 
+      let finalDate = today;
+      let finalCreatedAt = new Date().toISOString();
+      if (publishedAt) {
+        const [d, t] = publishedAt.split('T');
+        finalDate = d;
+        finalCreatedAt = `${d} ${t || '00:00'}:00`;
+      }
+
       const response = await createNews({
         title,
         excerpt: finalExcerpt,
         content,
-        date: today,
+        date: finalDate,
+        created_at: finalCreatedAt,
+        publish_time: finalCreatedAt,
         category,
         jenjang: jenjang,
         fakultas: jenjang === 'KAMPUS' && lingkupKampus === 'Spesifik' ? fakultas : undefined,
@@ -458,6 +533,45 @@ const CreateNews: React.FC = () => {
                   </select>
                 </div>
               )}
+
+              {/* Waktu & Jadwal Publikasi */}
+              <div className="bg-slate-50/80 p-6 rounded-2xl border border-slate-100">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                  <label className="text-xs font-black text-slate-600 uppercase tracking-widest flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-islamic-gold-500" />
+                    Waktu & Jadwal Publikasi
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const now = new Date();
+                      const pad = (n: number) => n.toString().padStart(2, '0');
+                      const localNow = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+                      setPublishedAt(localNow);
+                      toast.success("Waktu publikasi diset ke saat ini");
+                    }}
+                    className="text-xs font-bold text-islamic-green-700 hover:text-islamic-green-800 bg-white hover:bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-1.5 transition-colors self-start sm:self-auto cursor-pointer"
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    Gunakan Waktu Sekarang
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+                  <input
+                    type="datetime-local"
+                    className="w-full px-5 py-3.5 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-islamic-green-500 transition-all text-sm"
+                    value={publishedAt}
+                    onChange={(e) => setPublishedAt(e.target.value)}
+                  />
+                  <div className="text-xs text-slate-500 bg-white px-4 py-3 rounded-xl border border-slate-100 flex items-center gap-2">
+                    <span className="font-semibold text-slate-400">Tampil:</span>
+                    <span className="font-bold text-slate-700">{formatPreviewDateTime(publishedAt)}</span>
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-2">
+                  * Mengatur tanggal dan jam penayangan berita di website STAI Al-Mannan.
+                </p>
+              </div>
 
               <div>
                 <label className="flex items-center gap-2 text-xs font-black text-slate-400 uppercase tracking-widest mb-4">
