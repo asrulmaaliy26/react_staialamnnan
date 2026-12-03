@@ -1,5 +1,5 @@
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { 
   Newspaper, 
@@ -8,10 +8,47 @@ import {
   Settings, 
   MessageSquare,
   Clock,
-  Sparkles
+  Sparkles,
+  RefreshCw,
+  Database,
+  CheckCircle2,
+  Loader2
 } from 'lucide-react';
+import { pullDatabaseFromVps, SyncPullResponse } from '../../services/api';
+import { useToast } from '../../components/ToastProvider';
 
 const AdminDashboard: React.FC = () => {
+  const toast = useToast();
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncResult, setSyncResult] = useState<SyncPullResponse | null>(null);
+  const isLocalhost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+  const handlePullFromVps = async () => {
+    if (!window.confirm('Tarik seluruh data terbaru dari VPS ke database lokal? Data lokal pada tabel berita, projek, jurnal, fasilitas, dan pesan akan disamakan dengan VPS.')) {
+      return;
+    }
+
+    setIsSyncing(true);
+    try {
+      const res = await pullDatabaseFromVps();
+      setSyncResult(res);
+
+      // Bersihkan cache admin agar halaman langsung menampilkan data terbaru
+      sessionStorage.removeItem('admin_news_data');
+      sessionStorage.removeItem('admin_news_cats');
+      sessionStorage.removeItem('admin_news_timestamp');
+      sessionStorage.removeItem('admin_projects_data');
+      sessionStorage.removeItem('admin_projects_timestamp');
+      sessionStorage.removeItem('admin_journals_data');
+      sessionStorage.removeItem('admin_journals_timestamp');
+
+      toast.success(res.message || 'Database lokal berhasil disinkronkan dengan VPS!');
+    } catch (error: any) {
+      toast.error(error.message || 'Gagal menarik database dari VPS. Pastikan backend lokal (php artisan serve) berjalan.');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
   const adminStats = [
     { label: 'Total Berita', value: '24', icon: Newspaper, color: 'text-blue-600', bg: 'bg-blue-50' },
     { label: 'Projek Aktif', value: '12', icon: Lightbulb, color: 'text-yellow-600', bg: 'bg-yellow-50' },
@@ -51,6 +88,63 @@ const AdminDashboard: React.FC = () => {
           </div>
         ))}
       </div>
+
+      {/* Sinkronisasi Database VPS -> Lokal (khusus mode lokal) */}
+      {isLocalhost && (
+        <section className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm mb-10">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-islamic-green-50 text-islamic-green-700 flex items-center justify-center flex-shrink-0">
+                <Database className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-lg font-black text-slate-900">Sinkronisasi Database VPS</h3>
+                <p className="text-sm text-slate-500 mt-1">
+                  Tarik data terbaru (Berita, Projek, Jurnal, Fasilitas, dan Pesan) dari server VPS ke database MySQL lokal agar sama dengan data produksi.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handlePullFromVps}
+              disabled={isSyncing}
+              className="px-6 py-4 rounded-2xl bg-islamic-green-600 hover:bg-islamic-green-700 text-white font-black text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-islamic-green-600/20 transition-all disabled:opacity-60 cursor-pointer flex-shrink-0"
+            >
+              {isSyncing ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Menarik Data VPS...
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="w-4 h-4" />
+                  Tarik Database dari VPS
+                </>
+              )}
+            </button>
+          </div>
+
+          {syncResult && (
+            <div className="mt-6 p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-emerald-800 text-xs font-bold">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                <span>Sinkronisasi berhasil dari {syncResult.vps_url}</span>
+              </div>
+              <div className="flex flex-wrap gap-2 text-[11px] font-bold text-emerald-700">
+                <span>Berita: {syncResult.counts.news ?? 0}</span>
+                <span>•</span>
+                <span>Projek: {syncResult.counts.projects ?? 0}</span>
+                <span>•</span>
+                <span>Jurnal: {syncResult.counts.journals ?? 0}</span>
+                <span>•</span>
+                <span>Fasilitas: {syncResult.counts.facilities ?? 0}</span>
+                <span>•</span>
+                <span>Pesan: {syncResult.counts.messages ?? 0}</span>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Quick Actions */}

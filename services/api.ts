@@ -583,3 +583,61 @@ export const fetchFacilityDetail = async (id: string): Promise<Facility> => {
     const json = await fetchJson<{ data: Facility }>(`${API_BASE_URL}/facilities/${id}`, `Gagal mengambil detail Fasilitas ${id}`);
     return json.data;
 };
+
+/* ================= DATABASE SYNC (VPS -> LOCAL) ================= */
+
+export interface SyncCounts {
+    news?: number;
+    projects?: number;
+    journals?: number;
+    facilities?: number;
+    messages?: number;
+    [key: string]: number | undefined;
+}
+
+export interface SyncStatusResponse {
+    environment: string;
+    is_local: boolean;
+    vps_url: string;
+    has_sync_secret: boolean;
+    counts: SyncCounts;
+}
+
+export interface SyncPullResponse {
+    message: string;
+    vps_url: string;
+    exported_at: string | null;
+    synced_at: string;
+    counts: SyncCounts;
+}
+
+export const getLocalSyncBaseUrl = (): string => {
+    const explicitLocal = import.meta.env.VITE_LOCAL_API_URL;
+    if (explicitLocal) return explicitLocal.replace(/\/$/, '');
+    if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+        return 'http://127.0.0.1:8000';
+    }
+    return API_BASE_URL.replace(/\/$/, '');
+};
+
+export const fetchSyncStatus = async (): Promise<SyncStatusResponse> => {
+    const baseUrl = getLocalSyncBaseUrl();
+    return fetchJson<SyncStatusResponse>(`${baseUrl}/api/sync/status`, 'Gagal memeriksa status sinkronisasi lokal');
+};
+
+export const pullDatabaseFromVps = async (vpsUrl?: string, token?: string): Promise<SyncPullResponse> => {
+    const baseUrl = getLocalSyncBaseUrl();
+    const response = await fetch(`${baseUrl}/api/sync/pull-from-vps`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+            ...(vpsUrl ? { vps_url: vpsUrl } : {}),
+            ...(token ? { token } : {}),
+        }),
+    });
+
+    return handleSimpleResponse(response, 'Gagal menarik database dari VPS');
+};
